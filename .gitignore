@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+/checkpoints/
+/assets/land_mask.npy
+/assets/natural_earth/
+/data/
+/outputs/
+/logs/
+*.log
+.DS_Store

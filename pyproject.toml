@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dig-geolocalization"
+version = "0.1.0"
+description = "DIG: Diffusion for Image Geolocalization with Location Representations"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_LICENSES.md"]
+authors = [{ name = "Multimodal Vision Research Lab, Washington University in St. Louis" }]
+dependencies = [
+    "torch>=2.6",
+    "numpy>=1.26",
+    "pandas>=2.0",
+    "pyarrow>=14",
+    "omegaconf>=2.3",
+    "huggingface_hub>=0.34",   # `hf` CLI used by the data scripts
+    "safetensors>=0.4",
+    "geoclip==1.2.0",
+]
+
+[project.optional-dependencies]
+# on-the-fly image features (DINOv3 + StreetCLIP) and image loading
+features = ["transformers>=4.56", "pillow", "torchvision"]   # DINOv3 needs transformers >= 4.56
+# data preparation scripts (YFCC streaming needs requests)
+data = ["transformers>=4.56", "pillow", "torchvision", "requests"]
+# scripts/build_land_mask.py
+landmask = ["geopandas", "rasterio", "scipy"]
+# figures
+viz = ["matplotlib", "geopandas"]
+
+[project.urls]
+Repository = "https://github.com/mvrl/DIG"
+
+[tool.setuptools.packages.find]
+include = ["dig*"]

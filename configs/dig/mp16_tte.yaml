@@ -1,0 +1,49 @@
+# DIG tte on mp16: XL network, 1000000 steps
+data:
+  root: ${env:DIG_DATA}/mp16
+  split: train
+  encoder: tte                      # location representation = diffusion target
+  features: [streetclip, dinov3]       # conditioning, concatenated in this order (cond_dim 2048)
+  latent_stats: ${env:DIG_ASSETS}/latent_stats/mp16_tte.pt
+network:
+  input_dim: 512
+  dim: 1152
+  depth: 28
+  expansion: 4
+  cond_dim: 2048
+  cond_drop_prob: 0.1
+  repa_depth: 8
+  repa_hidden: 2048
+scheduler:
+  kind: sigmoid
+  start: -5.0
+  end: 5.0
+  tau: 1.0
+objective:
+  repa_weight: 0.5
+  repa_cosine_weight: 0.5
+training:
+  total_steps: 1000000
+  batch_size: 1024
+  num_workers: 16
+  ema_decay: 0.9999
+  clip_grad: 1.0
+  warmup_steps: 1000
+  min_lr_ratio: 0.0
+  log_interval: 100
+  ckpt_every: 25000
+  keep_last_ckpts: 3
+  seed: 0
+  output_dir: outputs/dig_mp16_tte
+  optimizer:
+    lr: 8.0e-4
+    weight_decay: 0.05
+    betas: [0.9, 0.999]
+eval:                                  # off by default
+  holdout_fraction: 0.0                # e.g. 0.1 holds out 10% of the training rows (seed below)
+  holdout_seed: 42
+  num_samples: 5000                    # held-out rows to sample at each eval
+  every_steps: 25000
+  num_steps: 50
+  guidance_scale: 3.0
+  lae_checkpoint: ${env:DIG_CHECKPOINTS}/lae_tte.pt

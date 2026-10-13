@@ -132,7 +132,8 @@ python scripts/export_dig_checkpoints.py --src outputs/dig_mp16_geoclip/checkpoi
     --encoder geoclip --dataset mp16 --latent-stats assets/latent_stats/mp16_geoclip.pt --out checkpoints/dig_mp16_geoclip.pt
 ```
 
-The ten configs in `configs/dig/` are the released recipes. Evaluation during training is off by
+The ten `<dataset>_<encoder>.yaml` configs in `configs/dig/` are the released recipes;
+`osv5m_geoclip_base.yaml` is the smaller (768x12, 400k-step) ablation base. Evaluation during training is off by
 default (the released models trained on the full split); `eval.holdout_fraction` holds out a random
 subset and reports geodesic metrics on it.
 
@@ -159,7 +160,7 @@ dig/features/     StreetCLIP + DINOv3 conditioning features (live or cached)
 dig/data/         row-aligned feature/latent caches; image byte sources for caching
 dig/inference.py  DIGPipeline (image -> features -> DIG -> LAE) and multi-sample aggregation
 dig/viz/          coastlines, cosine globes, posterior surfaces
-configs/dig/      the 10 released DIG training configs
+configs/dig/      the 10 released DIG training configs + the Base-size ablation config
 scripts/          predict, figures, caching, training, checkpoint export; scripts/data/ for downloads and manifests
 assets/           latent statistics and the YFCC-44M exclusion list (shipped); land mask (built by a script) and coastlines (auto-downloaded)
 checkpoints/      released weights (downloaded separately)

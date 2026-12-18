@@ -41,6 +41,8 @@ def main() -> None:
     ap.add_argument("--guidance-scale", type=float, default=None, help="classifier-free guidance scale s (1 = none; default: released 3.0)")
     ap.add_argument("--lm-steps", type=int, default=None, help="LM refinement steps (default: released per encoder)")
     ap.add_argument("--no-refine", action="store_true", help="skip LM refinement")
+    ap.add_argument("--no-fast", action="store_true",
+                    help="original sampler and LM refiner (the paper's path) instead of the fast ones (float32 rounding apart)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--batch", type=int, default=256, help="images per sampling call")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
@@ -50,7 +52,7 @@ def main() -> None:
     if not args.images and args.features is None:
         ap.error("give image files or --features")
 
-    pipe = DIGPipeline(args.model, args.lae, lm_steps=args.lm_steps, device=args.device)
+    pipe = DIGPipeline(args.model, args.lae, lm_steps=args.lm_steps, device=args.device, fast=not args.no_fast)
     print(f"[model] {args.model}: {pipe.dig.encoder} / {pipe.dig.dataset} (step {pipe.dig.step}); "
           f"LAE lm_steps={pipe.lae.lm_steps}; features {' + '.join(pipe.dig.features)}")
     gen = torch.Generator(device=pipe.device).manual_seed(args.seed)
@@ -87,7 +89,8 @@ def main() -> None:
                             aggregate=args.aggregate, num_steps=args.num_steps or pipe.dig.sampler["num_steps"],
                             guidance_scale=args.guidance_scale if args.guidance_scale is not None else pipe.dig.sampler["guidance_scale"],
                             seed=args.seed, lae=str(args.lae or f"lae_{pipe.dig.encoder}.pt"), lm_steps=pipe.lae.lm_steps,
-                            refine=not args.no_refine, cluster_km=args.cluster_km, device=str(pipe.device))
+                            refine=not args.no_refine, fast=not args.no_fast, cluster_km=args.cluster_km,
+                            device=str(pipe.device))
         print(f"[saved] {args.save_samples}  ({ll.shape[0]} images x {args.samples} samples)")
 
 

@@ -2,7 +2,7 @@
 
     encoder  E : (lat, lon) -> z            frozen, off the shelf   (``dig.encoders``)
     decoder  D : z -> p in S^2              learned GELU ResMLP     (``dig.lae.decoder``)
-    refine     : p, z -> argmin ||z - E(p)|| Levenberg-Marquardt   (``dig.lae.refine``)
+    refine     : p, z -> argmin ||z - E(p)|| Levenberg-Marquardt   (``dig.lae.refine``; fast: ``fast_refine``)
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import torch
 from ..encoders import LocationEncoder, build_encoder
 from ..geometry import unit_to_latlon
 from .decoder import LAEDecoder, load_lae, save_lae
+from .fast_refine import FastLMRefiner
 from .land import load_land_mask, sample_uniform_land
 from .refine import DEFAULT_LM_STEPS, LevenbergMarquardtRefiner
 
@@ -23,10 +24,13 @@ class LAE:
         encoder: name (``"geoclip"``/``"satclip"``/``"tte"``) or a built ``LocationEncoder``.
         decoder_ckpt: path to a released ``lae_<encoder>.pt``; ``None`` leaves the decoder unset
         lm_steps: refinement steps; ``None`` uses the default for the encoder.
+        fast: ``FastLMRefiner`` (default) or the original ``LevenbergMarquardtRefiner``.
+        cuda_graph: CUDA-graph the fast refiner (GeoCLIP only).
     """
 
     def __init__(self, encoder: str | LocationEncoder, decoder_ckpt=None,
-                 lm_steps: int | None = None, device: str | torch.device = "cpu"):
+                 lm_steps: int | None = None, device: str | torch.device = "cpu",
+                 fast: bool = True, cuda_graph: bool = False):
         self.device = torch.device(device)
         self.encoder = build_encoder(encoder, self.device) if isinstance(encoder, str) else encoder.to(self.device).freeze()
         self.name = self.encoder.name
@@ -40,7 +44,10 @@ class LAE:
             if self.decoder.input_dim != self.encoder.dim:
                 raise ValueError(f"decoder input_dim {self.decoder.input_dim} != encoder dim {self.encoder.dim}")
         self.lm_steps = DEFAULT_LM_STEPS[self.name] if lm_steps is None else int(lm_steps)
-        self.refiner = LevenbergMarquardtRefiner(self.encoder, steps=self.lm_steps)
+        if fast:
+            self.refiner = FastLMRefiner(self.encoder, steps=self.lm_steps, cuda_graph=cuda_graph)
+        else:
+            self.refiner = LevenbergMarquardtRefiner(self.encoder, steps=self.lm_steps)
 
     @property
     def dim(self) -> int:
@@ -73,5 +80,5 @@ class LAE:
         return unit_to_latlon(self.decode(z_raw, **kw))
 
 
-__all__ = ["LAE", "LAEDecoder", "load_lae", "save_lae", "LevenbergMarquardtRefiner",
+__all__ = ["LAE", "LAEDecoder", "load_lae", "save_lae", "LevenbergMarquardtRefiner", "FastLMRefiner",
            "DEFAULT_LM_STEPS", "load_land_mask", "sample_uniform_land"]

@@ -37,7 +37,8 @@ def main() -> None:
     if (args.image is None) == (args.features is None):
         ap.error("give exactly one of --image / --features")
 
-    pipe = DIGPipeline(args.model, args.lae, lm_steps=args.lm_steps, device=args.device)
+    # the trace needs the original sampler; the LM stays on the same (original) path
+    pipe = DIGPipeline(args.model, args.lae, lm_steps=args.lm_steps, device=args.device, fast=False)
     dig, lae = pipe.dig, pipe.lae
     if args.image:
         cond = pipe.features([args.image])

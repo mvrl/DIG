@@ -1,30 +1,38 @@
-<div align="center">
+# X Marks the Spot: Diffusion for Image Geolocalization with Location Representations (DIG)<br><sub>PyTorch Implementation · ICLR 2027</sub>
 
-# X Marks the Spot:<br/>Diffusion for Image Geolocalization with Location Representations
+### [Paper](https://arxiv.org/abs/2611.13180) | [Project Page](https://brian-j-wei.github.io/dig) | Models [![Hugging Face Models](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-Models-yellow)](https://huggingface.co/MVRL/DIG)
 
-[![arXiv](https://img.shields.io/badge/arXiv-Paper-red)](https://github.com/mvrl/DIG)
-[![Project Page](https://img.shields.io/badge/Project-Website-green)](https://github.com/mvrl/DIG)
-[![Hugging Face Models](https://img.shields.io/badge/%F0%9F%A4%97%20HuggingFace-Models-yellow)](https://huggingface.co/MVRL/DIG)
-
-<img src="assets/figures/teaser.png" width="800">
-
-<br/>
-
-[Brian Wei](https://brian-j-wei.github.io/),
-[Chih-Chuan Hsu](https://leohsuprogramminglab.github.io/),
-[Tianyi Gao](https://humblegamer.github.io/),
-[Dan Cher](https://dcher95.github.io/),
-[Eric Xing](https://ericx003.github.io/),
-[Danielle Beaulieu](https://danni-beaulieu.github.io/),
-[Nathan Jacobs](https://jacobsn.github.io/)
+![DIG teaser](assets/figures/teaser.png)
 
 Official implementation of **DIG** (Diffusion for Image Geolocalization) and the **Location Autoencoder (LAE)**.
+Visit our [project page](https://brian-j-wei.github.io/dig) to play a GeoGuessr-style game against our model
+for a quick rundown of how DIG works.
 
-</div>
+> [**X Marks the Spot: Diffusion for Image Geolocalization with Location Representations**](https://brian-j-wei.github.io/dig)<br>
+> [Brian Wei](https://brian-j-wei.github.io/), [Chih-Chuan Hsu](https://leohsuprogramminglab.github.io/),
+> [Tianyi Gao](https://humblegamer.github.io/), [Dan Cher](https://dcher95.github.io/),
+> [Eric Xing](https://ericx003.github.io/), [Danielle Beaulieu](https://danni-beaulieu.github.io/),
+> [Nathan Jacobs](https://jacobsn.github.io/)
+> <br>Multimodal Vision Research Lab, Washington University in St. Louis<br>
+> ICLR 2027
 
 DIG predicts where a photograph was taken by diffusion in the embedding space of a pretrained location
 encoder (GeoCLIP, SatCLIP or TTE), conditioned on image features. A generated embedding is mapped back
-to a coordinate on the sphere by the Location Autoencoder (LAE).
+to a coordinate on the sphere by the Location Autoencoder (LAE), which pairs the frozen location encoder
+with a learned decoder. Unlike coordinates, which are semantically unstable over space, these
+representations provide both positional and semantic understanding. DIG sets a new state of the art for
+parametric geolocalization on OSV-5M, Im2GPS3k and YFCC4k, and is the first generative model to outperform
+retrieval-based methods.
+
+In this repository:
+
+* **Models:** the [DIG](dig/dig) diffusion model and the [Location Autoencoder](dig/lae)
+* **Weights:** DIG checkpoints for OSV-5M, MP-16 and YFCC-44M with GeoCLIP, SatCLIP and TTE, and the three
+  LAE decoders, on [Hugging Face](https://huggingface.co/MVRL/DIG)
+* **Inference:** [`scripts/predict.py`](scripts/predict.py) for single predictions and multi-sample posteriors,
+  with [posterior](scripts/fig_posterior.py) and [cosine-globe](scripts/fig_cosine_globes.py) figure scripts
+* **Training:** [DIG](scripts/train_dig.py) and [LAE](scripts/train_lae.py) training scripts, with
+  [data preparation](docs/DATA.md)
 
 ## Install
 
@@ -45,6 +53,8 @@ were trained against:
 | TTE | HuggingFace `MVRL/TTE` | 512 |
 
 Image features use HuggingFace `geolocal/StreetCLIP` and `facebook/dinov3-vitl16-pretrain-lvd1689m`.
+DINOv3 is a gated model: accept its licence on the
+[model page](https://huggingface.co/facebook/dinov3-vitl16-pretrain-lvd1689m) and run `hf auth login` once.
 
 ## Released models
 
@@ -74,12 +84,11 @@ samples an embedding in 50 Euler steps and the LAE decodes it to a coordinate.
 | `dig_yfcc44m_geoclip_10m.pt` | YFCC-44M | GeoCLIP | 10M |
 | `lae_geoclip.pt`, `lae_satclip.pt`, `lae_tte.pt` | uniform land | decoders | 6.1M / 400k / 1.5M |
 
-Checkpoints are hosted on HuggingFace at `MVRL/DIG`. Any `--model` / `--lae` argument accepts a model
-name and fetches it into `checkpoints/` (or `$DIG_CHECKPOINTS`) on first use; to fetch everything up
-front:
+Checkpoints are hosted on HuggingFace at [`MVRL/DIG`](https://huggingface.co/MVRL/DIG). Any `--model` /
+`--lae` argument accepts a model name and fetches it into `checkpoints/` (or `$DIG_CHECKPOINTS`) on
+first use; to fetch everything up front:
 
 ```bash
-hf auth login                                   # the repo is private: needs an account with access
 python scripts/download_checkpoints.py          # all 13 files (~17 GB), verified against the repo's sha256 manifest
 ```
 
@@ -107,6 +116,13 @@ pipe = DIGPipeline("dig_yfcc44m_geoclip", device="cuda")
 res = pipe.predict(["photo.jpg"])                                            # res["latlon"]: (1, 2) degrees
 res = pipe.predict(["photo.jpg"], num_samples=64, aggregate_rule="mode")    # res["samples_latlon"]: (1, 64, 2)
 ```
+
+Inference uses a fast sampler and LM refiner by default: the same computation as the original ones
+with image-independent work hoisted out of the sampling loop and an analytic GeoCLIP Jacobian in the
+refiner. They differ only by float32 rounding per operation, but over 50 sampling steps individual
+samples can move (on GPU, 0.6% of samples by more than 1 km). `--no-fast` (`fast=False` in Python) runs
+the original path, which produced the paper's numbers. For repeated calls at a fixed batch size,
+`DIGPipeline(..., cuda_graph=True)` replays each batch size as a CUDA graph.
 
 `--aggregate` options for multi-sample prediction: `center` (spherical mean), `mode` (largest-cluster
 mean), `medoid`, `cmedoid`, `zmean` (decode the mean latent), `cmean` (decode the largest cluster's
@@ -153,9 +169,9 @@ python scripts/export_lae_checkpoints.py --encoder geoclip --src outputs/lae_geo
 
 ```
 dig/encoders/     GeoCLIP / SatCLIP / TTE location encoders (off the shelf, pinned revisions)
-dig/lae/          LAE: decoder, uniform-land sampling, LM refinement, training
-dig/dig/          DIG: denoiser, sigmoid schedule, flow objective + Euler/CFG sampler, trainer,
-                  DIGModel bundle and release checkpoint format
+dig/lae/          LAE: decoder, uniform-land sampling, LM refinement (original + fast), training
+dig/dig/          DIG: denoiser, sigmoid schedule, flow objective + Euler/CFG sampler (original + fast),
+                  trainer, DIGModel bundle and release checkpoint format
 dig/features/     StreetCLIP + DINOv3 conditioning features (live or cached)
 dig/data/         row-aligned feature/latent caches; image byte sources for caching
 dig/inference.py  DIGPipeline (image -> features -> DIG -> LAE) and multi-sample aggregation
@@ -166,7 +182,24 @@ assets/           latent statistics and the YFCC-44M exclusion list (shipped); l
 checkpoints/      released weights (downloaded separately)
 ```
 
+## Citation
+
+```bibtex
+@inproceedings{wei2026dig,
+  title     = {X Marks the Spot: Diffusion for Image Geolocalization
+               with Location Representations},
+  author    = {Wei, Brian and Hsu, Chih-Chuan and Gao, Tianyi and Cher, Daniel
+               and Xing, Eric and Beaulieu, Danielle and Jacobs, Nathan},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2027}
+}
+```
+
 ## Acknowledgements
+
+This research used the TGI RAILs advanced compute and data resource, which is supported by the National
+Science Foundation (award OAC-2232860) and the Taylor Geospatial Institute. This work is also supported by
+the AI-ACCESS National Research Traineeship, funded by the National Science Foundation (award DGE-2244165).
 
 This work was heavily inspired by [PLONK](https://github.com/nicolas-dufour/plonk) and
 [RAE](https://github.com/bytetriper/RAE).

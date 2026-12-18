@@ -78,16 +78,22 @@ class DIGPipeline:
         lae_ckpt: likewise for the decoder (default: ``lae_<encoder>`` for the DIG model's encoder).
         lm_steps: LM refinement steps; default = released (5 GeoCLIP, 1 SatCLIP, 1 TTE).
         featurizer: optional pre-built ``dig.features.ImageFeaturizer`` (built on demand otherwise).
+        fast: fast sampler and LM refiner (default); ``False`` runs the original ones.
+        cuda_graph: CUDA-graph the fast sampler and (GeoCLIP) refiner; pays off for repeated calls
+            at a fixed batch size.
     """
 
-    def __init__(self, dig_ckpt, lae_ckpt=None, lm_steps: int | None = None, device="cpu", featurizer=None):
+    def __init__(self, dig_ckpt, lae_ckpt=None, lm_steps: int | None = None, device="cpu", featurizer=None,
+                 fast: bool = True, cuda_graph: bool = False):
         self.device = torch.device(device)
+        self.fast, self.cuda_graph = fast, cuda_graph
         from .hub import resolve_checkpoint
 
         self.dig: DIGModel = load_dig(resolve_checkpoint(dig_ckpt), self.device)
         if lae_ckpt is None:
             lae_ckpt = f"lae_{self.dig.encoder}"
-        self.lae = LAE(self.dig.encoder, resolve_checkpoint(lae_ckpt), lm_steps=lm_steps, device=self.device)
+        self.lae = LAE(self.dig.encoder, resolve_checkpoint(lae_ckpt), lm_steps=lm_steps, device=self.device,
+                       fast=fast, cuda_graph=cuda_graph)
         self._featurizer = featurizer
 
     @property
@@ -109,7 +115,7 @@ class DIGPipeline:
         ``latlon`` (N, 2) prediction, ``samples_latlon`` (N, K, 2) all decoded samples,
         ``samples_xyz`` (N, K, 3), ``latents`` (N, K, D) raw latents."""
         z_k = self.dig.generate(cond, num_samples=num_samples, num_steps=num_steps, guidance_scale=guidance_scale,
-                                generator=generator, batch=batch)
+                                generator=generator, batch=batch, fast=self.fast, cuda_graph=self.cuda_graph)
         N, K, D = z_k.shape
         xyz_k = self.lae.decode(z_k.reshape(N * K, D), refine=refine).reshape(N, K, 3)
         if K == 1 or aggregate_rule is None:

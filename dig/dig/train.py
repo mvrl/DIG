@@ -140,7 +140,8 @@ def train(cfg: dict, precision: str = "bf16", resume: str | None = None) -> None
     lae = None
     if rank == 0 and holdout is not None:
         from ..lae import LAE
-        lae = LAE(data_cfg["encoder"], eval_cfg["lae_checkpoint"], lm_steps=eval_cfg.get("lm_steps"), device=device)
+        lae = LAE(data_cfg["encoder"], eval_cfg["lae_checkpoint"], lm_steps=eval_cfg.get("lm_steps"), device=device,
+                  fast=False)  # same (original) path as the holdout sampler
     if world > 1:
         dist.barrier()
 
